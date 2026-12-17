@@ -10,8 +10,8 @@
   body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--txt); }
   header { padding:20px 24px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
   header h1 { margin:0; font-size:20px; }
-  .token-wrap { margin-left:auto; display:flex; gap:8px; align-items:center; }
-  .token-wrap input { background:var(--card); border:1px solid var(--line); color:var(--txt); padding:8px 10px; border-radius:6px; width:220px; }
+  header .right { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  header .right span { color:var(--mut); font-size:13px; }
   button { cursor:pointer; border:none; border-radius:6px; padding:8px 14px; font-weight:600; font-size:14px; }
   .btn-primary { background:var(--accent); color:#fff; }
   .btn-start { background:var(--green); color:#07220f; }
@@ -37,44 +37,100 @@
   td.mono { font-family:ui-monospace,monospace; font-size:12px; color:var(--mut); }
   .empty { color:var(--mut); padding:16px; text-align:center; }
   .err { color:#ffb3a8; font-size:13px; margin-top:8px; }
+
+  /* Login */
+  .login-wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; }
+  .login-box { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:32px; width:320px; }
+  .login-box h2 { margin:0 0 20px; text-align:center; color:var(--txt); text-transform:none; font-size:20px; }
+  .login-box label { display:block; font-size:13px; color:var(--mut); margin:12px 0 4px; }
+  .login-box input { width:100%; background:var(--bg); border:1px solid var(--line); color:var(--txt); padding:10px 12px; border-radius:6px; }
+  .login-box button { width:100%; margin-top:20px; padding:11px; }
+  .hidden { display:none !important; }
 </style>
 </head>
 <body>
-<header>
-  <h1>🖥️ Screen Agent Dashboard</h1>
-  <div class="token-wrap">
-    <input id="token" type="password" placeholder="Admin token" />
-    <button class="btn-ghost" onclick="saveToken()">Save</button>
-    <button class="btn-ghost" onclick="refresh()">Refresh</button>
-  </div>
-</header>
-<main>
-  <h2>Devices</h2>
-  <div class="devices" id="devices"><div class="empty">Loading…</div></div>
-  <div id="devErr" class="err"></div>
 
-  <h2>Recordings</h2>
-  <div class="card">
-    <table>
-      <thead><tr><th>File</th><th>Device</th><th>Session</th><th>Size</th><th>Time</th><th></th></tr></thead>
-      <tbody id="recordings"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
-    </table>
+<!-- Login screen -->
+<div id="loginScreen" class="login-wrap">
+  <div class="login-box">
+    <h2>🔐 Login</h2>
+    <label>Username</label>
+    <input id="username" type="text" autocomplete="username" />
+    <label>Password</label>
+    <input id="password" type="password" autocomplete="current-password" />
+    <div id="loginErr" class="err"></div>
+    <button class="btn-primary" onclick="login()">Login</button>
   </div>
-  <div id="recErr" class="err"></div>
-</main>
+</div>
+
+<!-- App -->
+<div id="appScreen" class="hidden">
+  <header>
+    <h1>🖥️ Screen Agent Dashboard</h1>
+    <div class="right">
+      <span id="who"></span>
+      <button class="btn-ghost" onclick="refresh()">Refresh</button>
+      <button class="btn-ghost" onclick="logout()">Logout</button>
+    </div>
+  </header>
+  <main>
+    <h2>Devices</h2>
+    <div class="devices" id="devices"><div class="empty">Loading…</div></div>
+    <div id="devErr" class="err"></div>
+
+    <h2>Recordings</h2>
+    <div class="card">
+      <table>
+        <thead><tr><th>File</th><th>Device</th><th>Session</th><th>Size</th><th>Time</th><th></th></tr></thead>
+        <tbody id="recordings"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+      </table>
+    </div>
+    <div id="recErr" class="err"></div>
+  </main>
+</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 
-function token() { return $('token').value.trim() || localStorage.getItem('adminToken') || ''; }
-function saveToken() { localStorage.setItem('adminToken', $('token').value.trim()); refresh(); }
-function headers() { return { 'x-admin-token': token(), 'Content-Type': 'application/json' }; }
+function token() { return localStorage.getItem('sessionToken') || ''; }
+function authHeaders() { return { 'Authorization': 'Bearer ' + token(), 'Content-Type': 'application/json' }; }
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, { ...opts, headers: { ...opts.headers, 'x-admin-token': token() } });
-  if (res.status === 401) throw new Error('Unauthorized — check admin token');
+  const res = await fetch(path, { ...opts, headers: { ...opts.headers, 'Authorization': 'Bearer ' + token() } });
+  if (res.status === 401) { showLogin(); throw new Error('Session expired — login again'); }
   if (!res.ok) throw new Error('HTTP ' + res.status);
   return res.json();
+}
+
+function showLogin() { $('loginScreen').classList.remove('hidden'); $('appScreen').classList.add('hidden'); }
+function showApp() { $('loginScreen').classList.add('hidden'); $('appScreen').classList.remove('hidden'); }
+
+async function login() {
+  const username = $('username').value.trim();
+  const password = $('password').value.trim();
+  $('loginErr').textContent = '';
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json();
+    if (!res.ok) { $('loginErr').textContent = data.error || 'Login failed'; return; }
+    localStorage.setItem('sessionToken', data.token);
+    localStorage.setItem('who', username);
+    $('who').textContent = username;
+    showApp();
+    refresh();
+  } catch (e) {
+    $('loginErr').textContent = e.message;
+  }
+}
+
+async function logout() {
+  try { await api('/api/logout', { method: 'POST' }); } catch (_) {}
+  localStorage.removeItem('sessionToken');
+  showLogin();
 }
 
 function fmtBytes(n) {
@@ -121,7 +177,7 @@ async function loadRecordings() {
         <td class="mono">${rec.sessionId}</td>
         <td>${fmtBytes(rec.size)}</td>
         <td>${fmtTime(rec.mtime)}</td>
-        <td><a class="btn-ghost" style="text-decoration:none;padding:5px 10px;font-size:13px;" href="/api/recordings/download?file=${encodeURIComponent(rec.file)}" onclick="return dl(this, '${rec.file}')">Download</a></td>
+        <td><button class="btn-ghost" style="padding:5px 10px;font-size:13px;" onclick="downloadRec('${rec.file}')">Download</button></td>
       </tr>`).join('');
     $('recErr').textContent = '';
   } catch (e) {
@@ -130,19 +186,17 @@ async function loadRecordings() {
   }
 }
 
-function dl(link, file) {
-  const url = '/api/recordings/download?file=' + encodeURIComponent(file) + '&t=' + token();
-  fetch(url, { headers: { 'x-admin-token': token() } }).then(r => {
-    if (!r.ok) { alert('Download failed: ' + r.status); return; }
-    return r.blob();
-  }).then(blob => {
+async function downloadRec(file) {
+  try {
+    const res = await fetch('/api/recordings/download?file=' + encodeURIComponent(file), { headers: { 'Authorization': 'Bearer ' + token() } });
+    if (!res.ok) { alert('Download failed: ' + res.status); return; }
+    const blob = await res.blob();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = file;
     a.click();
     URL.revokeObjectURL(a.href);
-  });
-  return false;
+  } catch (e) { alert(e.message); }
 }
 
 async function start(deviceId) {
@@ -158,9 +212,15 @@ async function stop(deviceId) {
 
 function refresh() { loadDevices(); loadRecordings(); }
 
-$('token').value = localStorage.getItem('adminToken') || '';
-refresh();
-setInterval(refresh, 4000);
+// Init: show login or dashboard
+if (token()) { $('who').textContent = localStorage.getItem('who') || ''; showApp(); refresh(); }
+else { showLogin(); }
+
+// Enter key on login
+$('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+$('username').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+
+setInterval(() => { if (token()) refresh(); }, 4000);
 </script>
 </body>
 </html>

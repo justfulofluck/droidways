@@ -48,8 +48,10 @@ UPLOAD_DIR=uploads
 |---|---|
 | `PORT` | Server port (default `8080`) |
 | `DEVICE_TOKEN` | APK ka token — **APK ke `Config.kt` me same hona chahiye** |
-| `ADMIN_TOKEN` | Dashboard / CLI ka login password |
+| `ADMIN_TOKEN` | CLI / API ka admin token |
 | `UPLOAD_DIR` | Recordings ka folder |
+| `DASHBOARD_USER` | Dashboard login username |
+| `DASHBOARD_PASS` | Dashboard login password |
 
 > ⚠️ **Token match karna zaroori hai:**
 > `DEVICE_TOKEN` (`.env`) === `TOKEN` (APK `Config.kt`)
@@ -74,7 +76,7 @@ Screen-agent server listening on http://localhost:8080
 
 Browser me kholo: **http://localhost:8080/**
 
-1. **Admin token** box me `ADMIN_TOKEN` daalo → **Save**
+1. **Login** — username/password daalo (`DASHBOARD_USER` / `DASHBOARD_PASS` `.env` se)
 2. **Devices** section me connected phone dikhega (green dot = online)
 3. **Start** button → recording shuru
 4. **Stop** button → recording band

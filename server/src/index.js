@@ -4,6 +4,7 @@ require('dotenv').config();
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { handleUpload } = require('./upload');
 const hub = require('./wsHub');
@@ -11,8 +12,13 @@ const hub = require('./wsHub');
 const PORT = Number(process.env.PORT || 8080);
 const DEVICE_TOKEN = process.env.DEVICE_TOKEN || 'change-me-token';
 const ADMIN_TOKEN = process.env.ADMIN_TOKEN || 'admin-change-me';
+const DASHBOARD_USER = process.env.DASHBOARD_USER || 'admin';
+const DASHBOARD_PASS = process.env.DASHBOARD_PASS || 'admin123';
 const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || 'uploads');
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+
+// In-memory dashboard sessions: token -> timestamp
+const sessions = new Map();
 
 function json(res, code, obj) {
   const body = JSON.stringify(obj);
@@ -21,7 +27,15 @@ function json(res, code, obj) {
 }
 
 function isAdmin(req) {
-  return req.headers['x-admin-token'] === ADMIN_TOKEN;
+  // Legacy admin token (CLI / scripts)
+  if (req.headers['x-admin-token'] === ADMIN_TOKEN) return true;
+  // Dashboard session (Bearer token from login)
+  const auth = req.headers['authorization'] || '';
+  if (auth.startsWith('Bearer ')) {
+    const token = auth.slice(7).trim();
+    if (sessions.has(token)) return true;
+  }
+  return false;
 }
 
 async function readJson(req) {
@@ -73,6 +87,28 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/upload' && req.method === 'POST') {
     return handleUpload(req, res, DEVICE_TOKEN);
+  }
+
+  // Dashboard login / logout
+  if (url.pathname === '/api/login' && req.method === 'POST') {
+    let body;
+    try {
+      body = await readJson(req);
+    } catch (_) {
+      return json(res, 400, { ok: false, error: 'invalid json' });
+    }
+    if (body.username === DASHBOARD_USER && body.password === DASHBOARD_PASS) {
+      const token = crypto.randomBytes(32).toString('hex');
+      sessions.set(token, Date.now());
+      return json(res, 200, { ok: true, token });
+    }
+    return json(res, 401, { ok: false, error: 'invalid credentials' });
+  }
+
+  if (url.pathname === '/api/logout' && req.method === 'POST') {
+    const auth = req.headers['authorization'] || '';
+    if (auth.startsWith('Bearer ')) sessions.delete(auth.slice(7).trim());
+    return json(res, 200, { ok: true });
   }
 
   // Dashboard (frontend)

@@ -2,9 +2,9 @@ package com.example.screenagent
 
 /** Edit these before installing on a real phone / emulator. */
 object Config {
-    // Local server (PC) address. Real phone: use your PC LAN IP.
-    const val WS_URL = "ws://192.168.1.103:8080/ws"
-    const val UPLOAD_URL = "http://192.168.1.103:8080/upload"
+    // Live server (HTTPS/WSS) domain.
+    const val WS_URL = "wss://test.blueglobal.qzz.io/ws"
+    const val UPLOAD_URL = "https://test.blueglobal.qzz.io/upload"
 
     // Must match DEVICE_TOKEN in server/.env
     const val TOKEN = "change-me-token"
