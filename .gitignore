@@ -1,0 +1,17 @@
+# Node / server
+server/node_modules/
+server/.env
+server/uploads/
+
+# Android / Gradle
+apk/.gradle/
+apk/.kotlin/
+apk/build/
+apk/app/build/
+apk/local.properties
+*.iml
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
